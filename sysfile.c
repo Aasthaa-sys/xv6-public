@@ -79,6 +79,64 @@ sys_read(void)
 }
 
 int
+sys_lseek(void)
+{
+  struct file *f;
+  int offset;
+  int whence;
+  int newoff;
+  uint base;
+
+  if(argfd(0, 0, &f) < 0 ||
+     argint(1, &offset) < 0 ||
+     argint(2, &whence) < 0)
+    return -1;
+
+  // lseek is supported only for regular files.
+  if(f->type != FD_INODE || f->ip->type != T_FILE)
+    return -1;
+
+  if(whence == SEEK_SET){
+    if(offset < 0 || offset > MAXFILE * BSIZE)
+      return -1;
+    newoff = offset;
+  } else {
+    ilock(f->ip);
+
+    if(whence == SEEK_CUR)
+      base = f->off;
+    else if(whence == SEEK_END)
+      base = f->ip->size;
+    else {
+      iunlock(f->ip);
+      return -1;
+    }
+
+    if(offset > 0){
+      if(base > MAXFILE * BSIZE - offset){
+        iunlock(f->ip);
+        return -1;
+      }
+    } else if(offset < 0){
+      if((uint)(-(offset + 1) + 1) > base){
+        iunlock(f->ip);
+        return -1;
+      }
+    }
+
+    newoff = base + offset;
+
+    iunlock(f->ip);
+  }
+
+  if(newoff < 0 || newoff > MAXFILE * BSIZE)
+    return -1;
+
+  f->off = newoff;
+  return newoff;
+}
+
+int
 sys_write(void)
 {
   struct file *f;
